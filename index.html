@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>줄타기 물리 액션 게임 (Rope Swing Adventure)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 캔버스 테두리 네온 효과 */
+        .neon-border {
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.3), inset 0 0 15px rgba(99, 102, 241, 0.1);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center p-2 sm:p-4 text-white">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div class="relative w-full max-w-4xl aspect-[16/9] bg-slate-900 rounded-2xl overflow-hidden neon-border border border-indigo-500/30 flex flex-col">
+        
+        <!-- 상단 점수 / 정보 헤더 -->
+        <div class="absolute top-0 left-0 right-0 p-4 z-10 flex justify-between items-center pointer-events-none">
+            <!-- 스테이지 및 코인 정보 -->
+            <div class="flex gap-2">
+                <div class="bg-slate-950/80 px-4 py-2 rounded-xl border border-indigo-500/20 backdrop-blur-sm">
+                    <span class="text-[10px] text-indigo-400 font-bold tracking-wider block leading-none mb-1">STAGE</span>
+                    <span id="stage-display" class="block text-xl font-orbitron font-extrabold text-white leading-none">1</span>
+                </div>
+                <div class="bg-slate-950/80 px-4 py-2 rounded-xl border border-yellow-500/20 backdrop-blur-sm flex items-center gap-2">
+                    <span class="text-xl">🪙</span>
+                    <div>
+                        <span class="text-[10px] text-yellow-400 font-bold tracking-wider block leading-none mb-1">COINS</span>
+                        <span id="coin-display" class="block text-xl font-orbitron font-extrabold text-yellow-400 leading-none">0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 우측 인게임 정보 & 활용형 아이템 사용 패널 -->
+            <div class="flex gap-2 pointer-events-auto">
+                <!-- 활성화된 보호막 상태 표시 -->
+                <div id="shield-indicator" class="hidden bg-emerald-950/90 border border-emerald-500/30 px-3 py-2 rounded-xl backdrop-blur-sm flex items-center gap-1.5 text-xs text-emerald-300 font-bold">
+                    <span class="animate-pulse">🛡️</span> 보호막 작동 중
+                </div>
+
+                <!-- 건너뛰기 아이템 버튼 -->
+                <button id="use-skip-btn" class="bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-500/30 px-3 py-2 rounded-xl backdrop-blur-sm text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all text-indigo-200">
+                    ⏭️ 패스 <span id="skip-count-badge" class="bg-indigo-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+
+                <!-- 캐릭터 상점 열기 버튼 -->
+                <button id="in-game-shop-btn" class="bg-slate-950/80 hover:bg-slate-900 border border-pink-500/30 px-4 py-2 rounded-xl backdrop-blur-sm text-xs font-bold text-pink-400 active:scale-95 transition-all">
+                    🎭 캐릭터 상점
+                </button>
+
+                <!-- 속도 표시기 -->
+                <div class="bg-slate-950/80 px-4 py-2 rounded-xl border border-emerald-500/20 backdrop-blur-sm text-right pointer-events-none">
+                    <span class="text-[10px] text-emerald-400 font-bold tracking-wider block leading-none mb-1">SPEED</span>
+                    <span id="speed-display" class="block text-xl font-orbitron font-extrabold text-white leading-none">0</span>
+                </div>
+
+                <div class="bg-slate-950/80 px-4 py-2 rounded-xl border border-rose-500/20 backdrop-blur-sm text-right pointer-events-none">
+                    <span class="text-[10px] text-rose-400 font-bold tracking-wider block leading-none mb-1">BOUNCE</span>
+                    <span id="combo-display" class="block text-xl font-orbitron font-extrabold text-white leading-none">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 캔버스 엘리먼트 -->
+        <canvas id="gameCanvas" class="w-full h-full block bg-slate-950"></canvas>
+
+        <!-- 캐릭터별 실시간 액티브 스킬 배너 -->
+        <div id="skill-banner" class="absolute bottom-16 left-1/2 -translate-x-1/2 bg-slate-950/95 border border-indigo-500/40 px-5 py-2.5 rounded-2xl backdrop-blur-md hidden items-center gap-3 text-xs font-bold text-slate-100 shadow-xl transition-all animate-bounce pointer-events-none">
+            <span id="skill-icon" class="text-lg">⏱️</span>
+            <div>
+                <span id="skill-title" class="block text-[10px] text-indigo-400 tracking-wider">특수 스킬 발동</span>
+                <span id="skill-desc" class="block text-white">시간 왜곡 슬로우 모션 활성화</span>
+            </div>
+        </div>
+
+        <!-- [UI 레이어 1] 대기/시작 화면 -->
+        <div id="start-screen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 transition-all duration-300">
+            <div class="mb-2 text-indigo-500 font-orbitron font-black text-xs tracking-widest uppercase">Physics Swing Puzzle</div>
+            <h1 class="text-4xl sm:text-5xl md:text-6xl font-orbitron font-black tracking-tight mb-4 text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-500">
+                GRAVITY ROPE
+            </h1>
+            <p class="text-slate-400 max-w-lg text-sm sm:text-base mb-8 leading-relaxed">
+                단순한 색깔공은 이제 끝났습니다!<br>
+                <strong class="text-pink-400">시간 왜곡 핑크 캣 🐱</strong>, <strong class="text-emerald-400">공중 활공 에메랄드 베어 🐻</strong>, <strong class="text-yellow-400">초광역 갈고리 황금 돼지 🐷</strong> 등<br>
+                새롭고 강력한 능력을 지닌 동물 친구들로 고난도 중력 퍼즐을 지배해 보세요!<br>
+                <span class="text-yellow-400 font-semibold block mt-2">🪙 코인을 모아 특수 능력이 담긴 영웅들을 해금해 보세요!</span>
+            </p>
+            
+            <div class="flex gap-4">
+                <button id="start-btn" class="group relative px-8 py-4 bg-indigo-600 hover:bg-indigo-500 font-bold text-lg rounded-xl shadow-lg shadow-indigo-600/30 transition-all active:scale-95 duration-150 overflow-hidden">
+                    <span class="relative z-10 flex items-center gap-2">
+                        게임 시작 <span class="font-orbitron font-normal">START &rarr;</span>
+                    </span>
+                    <span class="absolute inset-0 bg-gradient-to-r from-indigo-500 to-pink-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></span>
+                </button>
+                <button id="main-shop-btn" class="px-8 py-4 bg-slate-800 hover:bg-slate-700 font-bold text-lg rounded-xl border border-slate-700 active:scale-95 transition-all text-pink-400 flex items-center gap-2">
+                    🎭 캐릭터 상점
+                </button>
+            </div>
+
+            <!-- 컨트롤 안내 가이드 미니 컴포넌트 -->
+            <div class="mt-10 grid grid-cols-3 gap-6 max-w-lg border-t border-slate-800 pt-6 text-xs text-slate-500">
+                <div>
+                    <span class="block font-bold text-slate-300 mb-1">🐱 핑크 캣: 시간 왜곡</span>
+                    줄을 타고 매달리는 동안 시간의 흐름이 65% 이상 느려져 완벽한 스윙 기회를 노릴 수 있습니다.
+                </div>
+                <div>
+                    <span class="block font-bold text-slate-300 mb-1">🐻 에메랄드 베어: 공중 활공</span>
+                    줄이 풀려 낙하하는 도중 마우스를 누르고 있으면 저중력 제트 추진 장치가 점화되어 비행합니다.
+                </div>
+                <div>
+                    <span class="block font-bold text-slate-300 mb-1">🐷 골든 피그: 자력 & 연금술</span>
+                    줄 포착 범위가 1.8배 커지고, 가속 블록에 부딪힐 때마다 실시간 코인을 연금술처럼 채굴합니다.
+                </div>
+            </div>
+        </div>
+
+        <!-- [UI 레이어 2] 게임 오버 / 스테이지 클리어 안내 메시지 팝업 -->
+        <div id="game-modal" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm hidden flex-col items-center justify-center p-6 text-center transition-all duration-300">
+            <div class="bg-slate-900 border border-slate-800 p-8 rounded-2xl max-w-sm w-full shadow-2xl">
+                <div id="modal-icon" class="text-5xl mb-4">🏆</div>
+                <h2 id="modal-title" class="text-2xl font-bold mb-2">STAGE CLEAR!</h2>
+                <p id="modal-desc" class="text-slate-400 text-sm mb-4">훌륭한 가속 스윙이었습니다!</p>
+                <div id="modal-reward-display" class="hidden justify-center items-center gap-1.5 text-yellow-400 font-bold text-lg mb-6 bg-yellow-500/10 py-2 rounded-xl border border-yellow-500/20">
+                    <span>🪙 보상:</span> <span id="reward-coin-amount">0</span> 코인 획득!
+                </div>
+                <button id="modal-action-btn" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 font-bold rounded-xl shadow-md transition-all">
+                    다음 스테이지
+                </button>
+            </div>
+        </div>
+
+        <!-- [UI 레이어 3] 아이템 및 캐릭터 상점 모달 -->
+        <div id="shop-modal" class="absolute inset-0 bg-slate-950/95 backdrop-blur-md hidden flex-col items-center justify-center p-4 transition-all duration-300">
+            <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90%] overflow-y-auto">
+                <div class="flex justify-between items-center mb-6 border-b border-slate-800 pb-3">
+                    <h2 class="text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-indigo-400 font-orbitron">🪙 HEROES & ITEMS</h2>
+                    <div class="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800 text-yellow-400 font-bold">
+                        <span>🪙</span> <span id="shop-coin-display">0</span>
+                    </div>
+                </div>
+
+                <!-- 탭 메뉴 -->
+                <div class="flex gap-2 mb-6 text-sm font-bold">
+                    <button id="tab-skins" class="flex-1 py-2 bg-indigo-600 text-white rounded-lg">🎭 영웅 캐릭터 교체</button>
+                    <button id="tab-items" class="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg">⚡ 활용형 아이템</button>
+                </div>
+
+                <!-- 탭 1: 캐릭터 목록 -->
+                <div id="shop-skins-content" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- 캐릭터 1: 기본 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-indigo-500/20 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-bold text-indigo-300 flex items-center gap-1">🔵 코즈믹 블루</span>
+                                <span class="text-xs bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full">기본 제공</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mb-2 font-semibold">특수 능력: [없음 / 베이직]</p>
+                            <p class="text-[11px] text-slate-500 mb-4">순수 물리 컨트롤을 숙달하기에 최적화된 우주 청색 표준 기하학 구체입니다.</p>
+                        </div>
+                        <button onclick="shop.equipSkin('default')" id="btn-skin-default" class="w-full py-2 bg-indigo-600 text-xs font-bold rounded-lg transition-all">선택하기</button>
+                    </div>
+                    <!-- 캐릭터 2: 핑크 캣 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-bold text-pink-400 flex items-center gap-1">🐱 러블리 핑크 캣</span>
+                                <span id="badge-skin-pink" class="text-xs text-yellow-500 font-bold">🪙 50</span>
+                            </div>
+                            <p class="text-xs text-pink-300 mb-2 font-semibold">특수 능력: [시간 왜곡 (Slow-mo)]</p>
+                            <p class="text-[11px] text-slate-500 mb-4">줄에 걸린 동안 물리 속도가 65% 감속되어, 조준선과 튕김 궤적을 신중히 예측할 수 있는 귀여운 고양이입니다.</p>
+                        </div>
+                        <button onclick="shop.buyOrEquipSkin('pink', 50)" id="btn-skin-pink" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-slate-200 transition-all">해금하기</button>
+                    </div>
+                    <!-- 캐릭터 3: 에메랄드 베어 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-bold text-emerald-400 flex items-center gap-1">🐻 에메랄드 베어</span>
+                                <span id="badge-skin-emerald" class="text-xs text-yellow-500 font-bold">🪙 100</span>
+                            </div>
+                            <p class="text-xs text-emerald-300 mb-2 font-semibold">특수 능력: [공중 활공 (Air Glide)]</p>
+                            <p class="text-[11px] text-slate-500 mb-4">줄이 풀려 낙하 중일 때 화면을 누르고 있으면, 제트 추진을 점화해 천천히 기류 비행을 할 수 있는 숲의 곰돌이입니다.</p>
+                        </div>
+                        <button onclick="shop.buyOrEquipSkin('emerald', 100)" id="btn-skin-emerald" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-slate-200 transition-all">해금하기</button>
+                    </div>
+                    <!-- 캐릭터 4: 골든 피그 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="font-bold text-yellow-400 flex items-center gap-1">🐷 레전더리 골든 피그</span>
+                                <span id="badge-skin-gold" class="text-xs text-yellow-500 font-bold">🪙 200</span>
+                            </div>
+                            <p class="text-xs text-yellow-300 mb-2 font-semibold">특수 능력: [초광역 갈고리 & 코인 연금]</p>
+                            <p class="text-[11px] text-slate-500 mb-4">갈고리 포착 반경이 1.8배 늘어나며, 가속 블록에 충돌할 때마다 실시간으로 3코인을 즉시 채굴해 내는 행운의 돼지입니다.</p>
+                        </div>
+                        <button onclick="shop.buyOrEquipSkin('gold', 200)" id="btn-skin-gold" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-slate-200 transition-all">해금하기</button>
+                    </div>
+                </div>
+
+                <!-- 탭 2: 아이템 목록 -->
+                <div id="shop-items-content" class="hidden flex-col gap-4">
+                    <!-- 아이템 1: 보호막 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex justify-between items-center">
+                        <div class="flex gap-3 items-center">
+                            <span class="text-3xl bg-slate-900 p-2.5 rounded-xl border border-slate-800">🛡️</span>
+                            <div>
+                                <span class="font-bold text-emerald-400 block">낙사 방지 보호막 (Rescue Shield)</span>
+                                <p class="text-xs text-slate-500 max-w-sm mt-0.5">화면 이탈 시, 보호막을 소모하여 실패 페널티를 무효화하고 시작 지점으로 즉시 복귀시킵니다.</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="block text-xs text-yellow-400 font-bold mb-1.5">🪙 40 코인</span>
+                            <button onclick="shop.buyItem('shield', 40)" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-xs font-bold rounded-lg text-white transition-all">구매</button>
+                            <span class="block text-[10px] text-slate-500 mt-1">보유: <span id="owned-shield">0</span>개</span>
+                        </div>
+                    </div>
+                    <!-- 아이템 2: 스킵 -->
+                    <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex justify-between items-center">
+                        <div class="flex gap-3 items-center">
+                            <span class="text-3xl bg-slate-900 p-2.5 rounded-xl border border-slate-800">⏭️</span>
+                            <div>
+                                <span class="font-bold text-indigo-400 block">스테이지 건너뛰기 (Stage Skip)</span>
+                                <p class="text-xs text-slate-500 max-w-sm mt-0.5">현재 공략이 매우 난감하거나 너무 복잡한 스테이지를 무조건 클리어 처리하며 넘깁니다.</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="block text-xs text-yellow-400 font-bold mb-1.5">🪙 60 코인</span>
+                            <button onclick="shop.buyItem('skip', 60)" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-xs font-bold rounded-lg text-white transition-all">구매</button>
+                            <span class="block text-[10px] text-slate-500 mt-1">보유: <span id="owned-skip">0</span>개</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-8 border-t border-slate-800 pt-4 flex justify-end">
+                    <button id="close-shop-btn" class="px-6 py-2 bg-slate-800 hover:bg-slate-700 font-bold text-sm rounded-lg active:scale-95 transition-all text-slate-300">
+                        상점 나가기
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 하단 간편 리셋 가이드 -->
+        <div class="absolute bottom-4 left-4 z-10 pointer-events-none text-[10px] text-slate-500 flex gap-4">
+            <span>R키 : 즉시 재시작 (동일 맵)</span>
+            <span>마우스 홀드 : 줄 걸어 진자 운동 활성화</span>
+        </div>
+    </div>
+
+    <!-- 스크립트 작성 -->
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI 요소들
+        const startScreen = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const stageDisplay = document.getElementById('stage-display');
+        const comboDisplay = document.getElementById('combo-display');
+        const speedDisplay = document.getElementById('speed-display');
+        const coinDisplay = document.getElementById('coin-display');
+        const gameModal = document.getElementById('game-modal');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalTitle = document.getElementById('modal-title');
+        const modalDesc = document.getElementById('modal-desc');
+        const modalRewardDisplay = document.getElementById('modal-reward-display');
+        const rewardCoinAmount = document.getElementById('reward-coin-amount');
+        const modalActionBtn = document.getElementById('modal-action-btn');
+
+        // 상점 전용 UI 요소들
+        const inGameShopBtn = document.getElementById('in-game-shop-btn');
+        const mainShopBtn = document.getElementById('main-shop-btn');
+        const shopModal = document.getElementById('shop-modal');
+        const closeShopBtn = document.getElementById('close-shop-btn');
+        const tabSkins = document.getElementById('tab-skins');
+        const tabItems = document.getElementById('tab-items');
+        const shopSkinsContent = document.getElementById('shop-skins-content');
+        const shopItemsContent = document.getElementById('shop-items-content');
+        const shopCoinDisplay = document.getElementById('shop-coin-display');
+        const ownedShieldSpan = document.getElementById('owned-shield');
+        const ownedSkipSpan = document.getElementById('owned-skip');
+        const useSkipBtn = document.getElementById('use-skip-btn');
+        const skipCountBadge = document.getElementById('skip-count-badge');
+        const shieldIndicator = document.getElementById('shield-indicator');
+
+        // 스킬 전용 UI 배너 요소들
+        const skillBanner = document.getElementById('skill-banner');
+        const skillIcon = document.getElementById('skill-icon');
+        const skillTitle = document.getElementById('skill-title');
+        const skillDesc = document.getElementById('skill-desc');
+
+        // 게임 월드 물리 설정 값
+        const GRAVITY = 0.28;         // 중력 세기
+        const FRICTION = 0.996;       // 자유낙하 시 공기 저항 (속도 감소율 2배 완화)
+        const ROPE_DAMPING = 0.9965;  // 바이킹 스윙 마찰계수 (진폭 감소량 2배 완화)
+        const MAX_SPEED = 24;         // 플레이어 최대 속도제한
+        
+        // 특정 핵심 타겟 각도 정의 (라디안 단위)
+        const THREE_OCLOCK_ANGLE = 0;                        // 3시 방향 (0 rad)
+        const EIGHT_OCLOCK_ANGLE = 150 * Math.PI / 180;      // 8시 방향 (약 2.618 rad, y축 아래 방향이 양수이므로 좌측 하단)
+
+        // 게임 상태 정보
+        let gameState = 'START'; // START, PLAYING, END, PAUSE_SHOP
+        let stage = 1;
+        let failCount = 0;       // 현재 맵에서의 연속 실패 횟수
+        let isMouseDown = false;
+        let mousePos = { x: 0, y: 0 };
+        let animationFrameId = null;
+
+        // 글로벌 경제 및 소지품 상태 (In-Memory 저장소)
+        const playerInventory = {
+            coins: 300,
+            ownedSkins: ['default'], // 소유한 스킨 리스트
+            equippedSkin: 'default', // 현재 활성화된 장착 스킨 (캐릭터)
+            items: {
+                shield: 0,           // 낙사 방지 보호막 개수
+                skip: 0              // 스테이지 스킵권 개수
+            }
+        };
+
+        // 스킨별 렌더링 컬러 테이블정의 (동물 테마에 최적화된 메인 컬러 배정)
+        const skinColors = {
+            default: { coreLight: '#f5f3ff', coreMain: '#818cf8', shadow: '#4f46e5', trail: 'rgba(129, 140, 248, 0.28)' },
+            pink: { coreLight: '#fff1f2', coreMain: '#f472b6', shadow: '#db2777', trail: 'rgba(244, 114, 182, 0.28)' }, // 러블리 핑크 캣
+            emerald: { coreLight: '#ecfdf5', coreMain: '#34d399', shadow: '#059669', trail: 'rgba(52, 211, 153, 0.28)' }, // 에메랄드 포레스트 베어
+            gold: { coreLight: '#fffbeb', coreMain: '#fbbf24', shadow: '#d97706', trail: 'rgba(251, 191, 36, 0.28)' } // 레전더리 골든 피그
+        };
+
+        // 캔버스 크기 제어 (내부 해상도 16:9 고정 비율)
+        const GAME_WIDTH = 1200;
+        const GAME_HEIGHT = 675;
+        
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+
+        // 게임 객체 정의
+        let player = {
+            x: 150,
+            y: 300,
+            vx: 0,
+            vy: 0,
+            radius: 18,
+            trail: [] // 잔상 효과용 배열
+        };
+
+        let goal = {
+            x: 1100,
+            y: 337,
+            radius: 42,
+            pulse: 0
+        };
+
+        let ropeBlocks = [];
+        let bounceBlocks = [];
+        let activeRopeBlock = null; // 줄이 연결될 수 있거나 연결된 상태의 블록
+        let isRopeAttached = false; // 줄 매달림 여부
+        let attachedRopeLength = 0; // 매달릴 때의 원본 줄 길이
+        let currentRopeAngle = 0;   // 진자 운동 각도
+        let ropeAngularVelocity = 0;// 진자 운동 각속도
+
+        // 게임 파티클 시스템
+        let particles = [];
+
+        // 파티클 생성 함수
+        function createExplosion(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    radius: Math.random() * 4 + 2,
+                    color: color,
+                    alpha: 1,
+                    decay: Math.random() * 0.03 + 0.01
+                });
+            }
+        }
+
+        // 플레이어 캐릭터 상태만 원래대로 깨끗이 돌려놓는 함수 (동일 맵에서 재시도할 때 활용)
+        function resetPlayerAndState() {
+            particles = [];
+            isRopeAttached = false;
+            activeRopeBlock = null;
+
+            // 플레이어 초기화 (항상 왼쪽 구역)
+            player.x = 100;
+            player.y = GAME_HEIGHT / 2 - 50;
+            player.vx = 5.5; // 시작 추진력 제공
+            player.vy = -2.5;
+            player.trail = [];
+
+            // 튕기는 블록의 bounceCount 누적 기록만 원상 복구
+            for (let b of bounceBlocks) {
+                b.bounceCount = 0;
+            }
+
+            // 인게임 아이템 장비 상태 갱신
+            updateInGameItemUI();
+            hideSkillBanner();
+        }
+
+        // 맵 무작위 생성 알고리즘 (지정 조건에 의거한 65~160px 안전 격차 보장)
+        function generateMap() {
+            ropeBlocks = [];
+            bounceBlocks = [];
+
+            // 골지점 위치 설정 (오른쪽 끝 중앙)
+            goal.x = GAME_WIDTH - 120;
+            goal.y = GAME_HEIGHT / 2;
+
+            // 1. 로프 블록(고정점) 생성
+            const sections = 4;
+            const sectionWidth = (GAME_WIDTH - 300) / sections;
+            
+            for (let i = 0; i < sections; i++) {
+                let x, y, isValid = false;
+                let attempt = 0;
+                
+                while (!isValid && attempt < 250) {
+                    attempt++;
+                    const baseX = 220 + (i * sectionWidth);
+                    x = baseX + Math.random() * (sectionWidth - 95) + 45;
+                    y = Math.random() * (GAME_HEIGHT - 320) + 160; 
+
+                    isValid = true;
+                    
+                    // 다른 로프 블록들과의 X, Y 좌표 차이가 각각 최소 80 이상인지 체크
+                    for (let block of ropeBlocks) {
+                        if (Math.abs(x - block.x) < 80 && Math.abs(y - block.y) < 80) {
+                            isValid = false;
+                            break;
+                        }
+                    }
+
+                    // 플레이어 시작 지점과의 지나친 중첩 방지
+                    if (Math.abs(x - 100) < 110 && Math.abs(y - (GAME_HEIGHT / 2 - 50)) < 110) {
+                        isValid = false;
+                    }
+
+                    // 골 지점과의 중첩 방지
+                    if (Math.abs(x - goal.x) < 110 && Math.abs(y - goal.y) < 110) {
+                        isValid = false;
+                    }
+                }
+                
+                ropeBlocks.push({
+                    id: i,
+                    x: x,
+                    y: y,
+                    radius: 22,
+                    hoverRadius: 210, // 연결 감지 활성화 범위
+                    pulse: 0
+                });
+            }
+
+            // 2. 튕기는 가속 블록 생성 (간격 대폭 확장 적용)
+            const bounceCount = Math.min(2 + Math.floor(stage / 2), 6); 
+            for (let i = 0; i < bounceCount; i++) {
+                let x, y, isValid = false;
+                let attempt = 0;
+
+                while (!isValid && attempt < 400) {
+                    attempt++;
+                    x = Math.random() * (GAME_WIDTH - 380) + 190;
+                    y = Math.random() * (GAME_HEIGHT - 180) + 90;
+
+                    isValid = true;
+                    
+                    // 시작점 및 골 영역 안전거리 체크
+                    if (Math.hypot(x - 100, y - (GAME_HEIGHT / 2 - 50)) < 150) isValid = false;
+                    if (Math.hypot(x - goal.x, y - goal.y) < 150) isValid = false;
+                    
+                    // 기존 로프 블록들과의 X, Y 좌표 차이가 최소 110 이상인지 체크 (로프 스윙 공간 안전 확보)
+                    for (let block of ropeBlocks) {
+                        if (Math.abs(x - block.x) < 110 && Math.abs(y - block.y) < 110) {
+                            isValid = false;
+                            break;
+                        }
+                    }
+
+                    // 기존에 생성된 튕기는 블록들과 X, Y 좌표 차이가 최소 160 이상인지 체크 (넓게 배치)
+                    for (let block of bounceBlocks) {
+                        if (Math.abs(x - block.x) < 160 && Math.abs(y - block.y) < 160) {
+                            isValid = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (isValid) {
+                    bounceBlocks.push({
+                        x: x,
+                        y: y,
+                        radius: Math.random() * 10 + 22,
+                        bounceCount: 0,
+                        pulse: Math.random() * Math.PI
+                    });
+                }
+            }
+        }
+
+        // 터치/마우스 좌표 변환기
+        function getCanvasMousePos(evt) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = GAME_WIDTH / rect.width;
+            const scaleY = GAME_HEIGHT / rect.height;
+
+            let clientX, clientY;
+            if (evt.touches && evt.touches.length > 0) {
+                clientX = evt.touches[0].clientX;
+                clientY = evt.touches[0].clientY;
+            } else {
+                clientX = evt.clientX;
+                clientY = evt.clientY;
+            }
+
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY
+            };
+        }
+
+        // 이벤트 리스너 연동
+        function initEvents() {
+            canvas.addEventListener('mousedown', (e) => {
+                if (gameState !== 'PLAYING') return;
+                isMouseDown = true;
+                handleActionStart();
+            });
+
+            window.addEventListener('mouseup', () => {
+                isMouseDown = false;
+                handleActionEnd();
+            });
+
+            canvas.addEventListener('mousemove', (e) => {
+                mousePos = getCanvasMousePos(e);
+            });
+
+            // 모바일 터치 대응
+            canvas.addEventListener('touchstart', (e) => {
+                if (gameState !== 'PLAYING') return;
+                e.preventDefault();
+                isMouseDown = true;
+                mousePos = getCanvasMousePos(e);
+                handleActionStart();
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                mousePos = getCanvasMousePos(e);
+            }, { passive: false });
+
+            window.addEventListener('touchend', () => {
+                isMouseDown = false;
+                handleActionEnd();
+            });
+
+            // 키보드 재시작 핫키
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') {
+                    if (gameState === 'PLAYING') {
+                        resetStage(stage, false);
+                    }
+                }
+            });
+
+            // UI 버튼 조작
+            startBtn.addEventListener('click', () => {
+                startScreen.classList.add('hidden');
+                startGame();
+            });
+
+            modalActionBtn.addEventListener('click', () => {
+                gameModal.classList.add('hidden');
+                // CLEAR 혹은 PASSED 둘 다 스테이지 증가 처리
+                if (modalTitle.textContent.includes('CLEAR') || modalTitle.textContent.includes('PASSED')) {
+                    stage++;
+                    failCount = 0; 
+                    resetStage(stage, true); 
+                } else {
+                    if (failCount >= 3) {
+                        failCount = 0; 
+                        resetStage(stage, true); 
+                    } else {
+                        resetStage(stage, false); 
+                    }
+                }
+            });
+
+            // 상점 여닫기 및 연동 이벤트
+            mainShopBtn.addEventListener('click', () => {
+                shop.open();
+            });
+            inGameShopBtn.addEventListener('click', () => {
+                shop.open();
+            });
+            closeShopBtn.addEventListener('click', () => {
+                shop.close();
+            });
+
+            tabSkins.addEventListener('click', () => shop.changeTab('skins'));
+            tabItems.addEventListener('click', () => shop.changeTab('items'));
+
+            // 스테이지 스킵권 활용 기능
+            useSkipBtn.addEventListener('click', () => {
+                if (gameState === 'PLAYING' && playerInventory.items.skip > 0) {
+                    playerInventory.items.skip--;
+                    updateInGameItemUI();
+                    triggerStageClear(true); // 보너스 없는 무조건 성공 처리
+                }
+            });
+        }
+
+        // 로프 연결 시작 시 고유 물리 법칙 적용
+        function handleActionStart() {
+            if (activeRopeBlock) {
+                isRopeAttached = true;
+                
+                const dx = player.x - activeRopeBlock.x;
+                const dy = player.y - activeRopeBlock.y;
+                
+                attachedRopeLength = Math.hypot(dx, dy);
+                
+                // 현재 진입 각도 계산 (범위: -PI ~ PI)
+                let angle = Math.atan2(dy, dx);
+                currentRopeAngle = angle;
+
+                // 3시 및 8시 방향 중 어디에 더 가까운지 거리 비교 판별
+                let distToThree = Math.abs(angle - THREE_OCLOCK_ANGLE);
+                if (distToThree > Math.PI) distToThree = 2 * Math.PI - distToThree;
+
+                let distToEight = Math.abs(angle - EIGHT_OCLOCK_ANGLE);
+                if (distToEight > Math.PI) distToEight = 2 * Math.PI - distToEight;
+
+                // 방향 제어 추진 강도 설정
+                const swingBoost = 0.085;
+
+                if (distToThree < distToEight) {
+                    ropeAngularVelocity = swingBoost;
+                    createExplosion(player.x, player.y, '#f43f5e', 12);
+                } else {
+                    ropeAngularVelocity = -swingBoost;
+                    createExplosion(player.x, player.y, '#10b981', 12);
+                }
+            }
+        }
+
+        // 로프 연결 해제
+        function handleActionEnd() {
+            if (isRopeAttached) {
+                isRopeAttached = false;
+                createExplosion(player.x, player.y, '#c084fc', 6);
+                hideSkillBanner();
+            }
+        }
+
+        // 경제 데이터 갱신 동기화 함수
+        function updateEconomicDisplay() {
+            coinDisplay.textContent = playerInventory.coins;
+            shopCoinDisplay.textContent = playerInventory.coins;
+        }
+
+        // 인게임 아이템 UI 업데이트
+        function updateInGameItemUI() {
+            skipCountBadge.textContent = playerInventory.items.skip;
+            if (playerInventory.items.shield > 0) {
+                shieldIndicator.classList.remove('hidden');
+            } else {
+                shieldIndicator.classList.add('hidden');
+            }
+        }
+
+        // 스킬 배너 표시 기능
+        function showSkillBanner(icon, title, desc, borderClass = 'border-indigo-500/40') {
+            skillIcon.textContent = icon;
+            skillTitle.textContent = title;
+            skillDesc.textContent = desc;
+            skillBanner.className = `absolute bottom-16 left-1/2 -translate-x-1/2 bg-slate-950/95 border ${borderClass} px-5 py-2.5 rounded-2xl backdrop-blur-md flex items-center gap-3 text-xs font-bold text-slate-100 shadow-xl transition-all animate-bounce pointer-events-none z-20`;
+        }
+
+        // 스킬 배너 숨기기
+        function hideSkillBanner() {
+            skillBanner.classList.add('hidden');
+            skillBanner.classList.remove('flex');
+        }
+
+        // 게임 루프 초기 구성
+        function startGame() {
+            gameState = 'PLAYING';
+            stage = 1;
+            failCount = 0;
+            resetStage(stage, true);
+            gameLoop();
+        }
+
+        // 스테이지/플레이어 리셋 통합 함수
+        function resetStage(stageNum, isNewStage = true) {
+            stage = stageNum;
+            stageDisplay.textContent = stage;
+            comboDisplay.textContent = '0';
+            speedDisplay.textContent = '0';
+            
+            if (isNewStage) {
+                generateMap(); // 새 스테이지일 때만 새로운 무작위 배치 생성
+            }
+            
+            resetPlayerAndState(); // 플레이어 좌표 및 핵심 물리 수치 기본값 리셋
+            updateEconomicDisplay();
+            gameState = 'PLAYING';
+            gameModal.classList.add('hidden');
+        }
+
+        // 스테이지 클리어 로직 (코인 지급 연산 추가)
+        function triggerStageClear(isSkipped = false) {
+            gameState = 'END';
+            isRopeAttached = false;
+            createExplosion(player.x, player.y, '#10b981', 35);
+            hideSkillBanner();
+
+            // 기본 획득 코인 (스킵 시 보상 없음)
+            let baseReward = isSkipped ? 0 : 35;
+            
+            // 바운스 콤보에 비례한 추가 보너스 코인 계산
+            let maxBounceInStage = 0;
+            for (let b of bounceBlocks) {
+                if (b.bounceCount > maxBounceInStage) {
+                    maxBounceInStage = b.bounceCount;
+                }
+            }
+            let bonusReward = maxBounceInStage * 8;
+            let totalReward = baseReward + bonusReward;
+
+            // 계정에 획득 코인 반영
+            playerInventory.coins += totalReward;
+            updateEconomicDisplay();
+            
+            setTimeout(() => {
+                modalIcon.textContent = '🏆';
+                modalTitle.textContent = isSkipped ? 'STAGE PASSED!' : 'STAGE ' + stage + ' CLEAR!';
+                modalDesc.textContent = isSkipped ? '아이템을 활용하여 현재 스테이지를 뛰어넘었습니다!' : '훌륭합니다! 경쾌한 기동력으로 골인을 달성했습니다.';
+                
+                if (totalReward > 0) {
+                    modalRewardDisplay.classList.remove('hidden');
+                    modalRewardDisplay.classList.add('flex');
+                    rewardCoinAmount.textContent = totalReward;
+                } else {
+                    modalRewardDisplay.classList.add('hidden');
+                    modalRewardDisplay.classList.remove('flex');
+                }
+                
+                modalActionBtn.textContent = '다음 구역으로 &rarr;';
+                gameModal.classList.remove('hidden');
+            }, 300);
+        }
+
+        // 게임 오버 혹은 실드 발동 판정
+        function triggerGameOver() {
+            isRopeAttached = false;
+            hideSkillBanner();
+
+            // [보호막(Shield) 아이템 사용 여부 체크]
+            if (playerInventory.items.shield > 0) {
+                playerInventory.items.shield--;
+                createExplosion(player.x, player.y, '#10b981', 40); // 대형 방어막 쉴드 이펙트
+                resetPlayerAndState();
+                return; // 실패 처리되지 않고 무사히 생존 복귀
+            }
+
+            gameState = 'END';
+            createExplosion(player.x, player.y, '#ef4444', 30);
+
+            // 실패 횟수 증가
+            failCount++;
+
+            setTimeout(() => {
+                modalIcon.textContent = '💥';
+                modalTitle.textContent = 'MISSION FAILED';
+                modalRewardDisplay.classList.add('hidden');
+                modalRewardDisplay.classList.remove('flex');
+                
+                if (failCount >= 3) {
+                    modalDesc.textContent = '3회 연속 실패하여 새로운 구조의 맵을 생성했습니다. 다시 가속해 봅시다!';
+                    modalActionBtn.textContent = '새로운 맵으로 재도전';
+                } else {
+                    modalDesc.textContent = `화면 바깥으로 이탈했습니다. 이번 맵의 공략법을 다시 시도해 봅시다! (실패 횟수: ${failCount} / 3)`;
+                    modalActionBtn.textContent = '현재 구역 재도전 (맵 유지)';
+                }
+                
+                gameModal.classList.remove('hidden');
+            }, 300);
+        }
+
+        // 상점 비즈니스 로직 캡슐화
+        const shop = {
+            open: function() {
+                // 게임 루프를 멈추지 않되 게임 상태만 PAUSE_SHOP으로 전환
+                if (gameState === 'PLAYING') {
+                    gameState = 'PAUSE_SHOP';
+                }
+                
+                this.syncUI();
+                shopModal.classList.remove('hidden');
+                shopModal.classList.add('flex');
+            },
+            close: function() {
+                shopModal.classList.add('hidden');
+                shopModal.classList.remove('flex');
+                
+                if (gameState === 'PAUSE_SHOP') {
+                    gameState = 'PLAYING';
+                }
+            },
+            changeTab: function(tabName) {
+                if (tabName === 'skins') {
+                    tabSkins.className = "flex-1 py-2 bg-indigo-600 text-white rounded-lg";
+                    tabItems.className = "flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg";
+                    shopSkinsContent.classList.remove('hidden');
+                    shopSkinsContent.classList.add('grid');
+                    shopItemsContent.classList.add('hidden');
+                    shopItemsContent.classList.remove('flex');
+                } else {
+                    tabSkins.className = "flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg";
+                    tabItems.className = "flex-1 py-2 bg-indigo-600 text-white rounded-lg";
+                    shopSkinsContent.classList.add('hidden');
+                    shopSkinsContent.classList.remove('grid');
+                    shopItemsContent.classList.remove('hidden');
+                    shopItemsContent.classList.add('flex');
+                }
+                this.syncUI();
+            },
+            buyOrEquipSkin: function(skinId, price) {
+                if (playerInventory.ownedSkins.includes(skinId)) {
+                    this.equipSkin(skinId);
+                } else {
+                    // 구매 프로세스
+                    if (playerInventory.coins >= price) {
+                        playerInventory.coins -= price;
+                        playerInventory.ownedSkins.push(skinId);
+                        this.equipSkin(skinId);
+                        createExplosion(GAME_WIDTH / 2, GAME_HEIGHT / 2, '#34d399', 15);
+                    } else {
+                        // 코인 부족 알림 흔들기 효과 등 간이 구현 가능
+                        createExplosion(GAME_WIDTH / 2, GAME_HEIGHT / 2, '#ef4444', 8);
+                    }
+                }
+                this.syncUI();
+                updateEconomicDisplay();
+            },
+            equipSkin: function(skinId) {
+                playerInventory.equippedSkin = skinId;
+                this.syncUI();
+            },
+            buyItem: function(itemId, price) {
+                if (playerInventory.coins >= price) {
+                    playerInventory.coins -= price;
+                    playerInventory.items[itemId]++;
+                    createExplosion(GAME_WIDTH / 2, GAME_HEIGHT / 2, '#6366f1', 15);
+                    this.syncUI();
+                    updateEconomicDisplay();
+                    updateInGameItemUI();
+                } else {
+                    createExplosion(GAME_WIDTH / 2, GAME_HEIGHT / 2, '#ef4444', 8);
+                }
+            },
+            syncUI: function() {
+                // 스킨 버튼 텍스트와 스타일 동기화
+                const skins = ['default', 'pink', 'emerald', 'gold'];
+                skins.forEach(sk => {
+                    const btn = document.getElementById(`btn-skin-${sk}`);
+                    if (!btn) return;
+                    
+                    if (playerInventory.equippedSkin === sk) {
+                        btn.textContent = "사용 중";
+                        btn.className = "w-full py-2 bg-emerald-600 text-xs font-bold rounded-lg text-white transition-all";
+                    } else if (playerInventory.ownedSkins.includes(sk)) {
+                        btn.textContent = "장착하기";
+                        btn.className = "w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-xs font-bold rounded-lg text-white transition-all";
+                    } else {
+                        btn.textContent = "해금하기";
+                        btn.className = "w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-slate-200 transition-all";
+                    }
+
+                    // 가격 배지 숨기기/보이기 제어
+                    const badge = document.getElementById(`badge-skin-${sk}`);
+                    if (badge) {
+                        if (playerInventory.ownedSkins.includes(sk)) {
+                            badge.textContent = "보유함";
+                            badge.className = "text-xs text-indigo-400 font-semibold";
+                        }
+                    }
+                });
+
+                // 소비 아이템 보유량 동기화
+                ownedShieldSpan.textContent = playerInventory.items.shield;
+                ownedSkipSpan.textContent = playerInventory.items.skip;
+            }
+        };
+
+        // 핵심 업데이트 및 캐릭터 특수 스킬 통합 물리 연산
+        function update() {
+            // 상점 화면 등의 일시정지 상태 지원
+            if (gameState !== 'PLAYING') return;
+
+            // --- 캐릭터 물리 속도 타임스케일 제어 (네온 핑크 능력: 시간 왜곡) ---
+            let dt = 1.0;
+            if (playerInventory.equippedSkin === 'pink' && isRopeAttached) {
+                dt = 0.35; // 줄을 쥐고 있는 동안 물리 연산 속도가 65% 느려짐 (슬로우 모션)
+                showSkillBanner('⏱️', 'TIME WARP', '줄 타는 동안 고양이의 집중력으로 시간이 65% 감속됩니다!', 'border-pink-500/40');
+            }
+
+            // 1. 특수 이펙트 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.alpha -= p.decay * dt;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            // 2. 캐릭터 모션 트레일 잔상 관리
+            player.trail.push({ x: player.x, y: player.y });
+            if (player.trail.length > 14) {
+                player.trail.shift();
+            }
+
+            // 3. 진자 스윙 vs 낙하 스윙 이중물리 연산
+            if (isRopeAttached && activeRopeBlock) {
+                // --- 바이킹 진자 운동 수식 적용 ---
+                const angularAcceleration = (GRAVITY / attachedRopeLength) * Math.cos(currentRopeAngle);
+                
+                ropeAngularVelocity += angularAcceleration * dt;
+                ropeAngularVelocity *= Math.pow(ROPE_DAMPING, dt); 
+                
+                currentRopeAngle += ropeAngularVelocity * dt;
+                
+                // 새로운 좌표 계산 후 플레이어 동기화
+                const nextX = activeRopeBlock.x + Math.cos(currentRopeAngle) * attachedRopeLength;
+                const nextY = activeRopeBlock.y + Math.sin(currentRopeAngle) * attachedRopeLength;
+                
+                // 분리 시 탄력을 계산하기 위한 선속도 갱신
+                player.vx = nextX - player.x;
+                player.vy = nextY - player.y;
+                
+                player.x = nextX;
+                player.y = nextY;
+
+            } else {
+                // --- 자유 분출 중력 낙하 물리 ---
+                let dynamicGravity = GRAVITY;
+
+                // --- 에메랄드 전용 기류 활공 스킬 연산 ---
+                if (playerInventory.equippedSkin === 'emerald' && isMouseDown) {
+                    dynamicGravity = GRAVITY * 0.22; // 중력을 무려 78% 경감 (초저중력 공중 낙하)
+                    player.vx += 0.085;             // 우측으로 서서히 전진 추진력 발사 (제트 글라이드)
+                    
+                    showSkillBanner('🪂', 'AIR GLIDE', '에메랄드 곰의 비행 추진력! 초저중력 낙하 상태', 'border-emerald-500/40');
+                    
+                    // 글라이딩 전용 미니 연기 입자 분사 이펙트
+                    if (Math.random() < 0.4) {
+                        particles.push({
+                            x: player.x - 10,
+                            y: player.y + 10,
+                            vx: -1.5 - Math.random() * 2,
+                            vy: Math.random() * 2 - 1,
+                            radius: Math.random() * 4 + 2,
+                            color: 'rgba(52, 211, 153, 0.4)',
+                            alpha: 1,
+                            decay: 0.04
+                        });
+                    }
+                }
+
+                player.vy += dynamicGravity * dt;
+                player.vx *= Math.pow(FRICTION, dt); 
+                player.vy *= Math.pow(FRICTION, dt);
+
+                player.x += player.vx * dt;
+                player.y += player.vy * dt;
+            }
+
+            // 속도 제한 필터
+            const currentSpeed = Math.hypot(player.vx, player.vy);
+            if (currentSpeed > MAX_SPEED) {
+                player.vx = (player.vx / currentSpeed) * MAX_SPEED;
+                player.vy = (player.vy / currentSpeed) * MAX_SPEED;
+            }
+            speedDisplay.textContent = Math.round(currentSpeed * 12);
+
+            // 4. 로프 가용 영역 스캔 (골드 능력: 조준 반경 1.8배 패시브 증가)
+            let closestBlock = null;
+            let minDist = Infinity;
+            const isGold = (playerInventory.equippedSkin === 'gold');
+
+            for (let block of ropeBlocks) {
+                const dist = Math.hypot(player.x - block.x, player.y - block.y);
+                const activeHoverRadius = isGold ? block.hoverRadius * 1.8 : block.hoverRadius;
+
+                if (dist < activeHoverRadius && dist < minDist) {
+                    minDist = dist;
+                    closestBlock = block;
+                }
+            }
+
+            // 고정 로프에 매달린 동안엔 활성 블록 고정 유지
+            if (!isRopeAttached) {
+                activeRopeBlock = closestBlock;
+            }
+
+            // 5. 튕기는 가속 블록(Bounce Blocks) 충돌 판단
+            let activeCombo = 0;
+            for (let b of bounceBlocks) {
+                const dist = Math.hypot(player.x - b.x, player.y - b.y);
+                const minDist = player.radius + b.radius;
+
+                if (dist < minDist) {
+                    // 충돌 구체 법선벡터 추출
+                    const nx = (player.x - b.x) / dist;
+                    const ny = (player.y - b.y) / dist;
+
+                    b.bounceCount++;
+                    const bounceFactor = 1.25 + (b.bounceCount * 0.22);
+                    
+                    const dot = player.vx * nx + player.vy * ny;
+                    
+                    // 탄성 충돌 연산식 적용 (새로운 반사 속도)
+                    player.vx = player.vx - (1 + bounceFactor) * dot * nx;
+                    player.vy = player.vy - (1 + bounceFactor) * dot * ny;
+
+                    // 겹침 현상 방지 보정
+                    player.x = b.x + nx * (minDist + 1.5);
+                    player.y = b.y + ny * (minDist + 1.5);
+
+                    // 매달린 상태라면 충돌 속도를 진자 운동 각속도로 변환하여 줄을 계속 유지!
+                    if (isRopeAttached && activeRopeBlock) {
+                        currentRopeAngle = Math.atan2(player.y - activeRopeBlock.y, player.x - activeRopeBlock.x);
+                        
+                        player.x = activeRopeBlock.x + Math.cos(currentRopeAngle) * attachedRopeLength;
+                        player.y = activeRopeBlock.y + Math.sin(currentRopeAngle) * attachedRopeLength;
+
+                        const tx = -Math.sin(currentRopeAngle);
+                        const ty = Math.cos(currentRopeAngle);
+                        const tangentSpeed = player.vx * tx + player.vy * ty;
+                        
+                        ropeAngularVelocity = tangentSpeed / attachedRopeLength;
+                    }
+
+                    // --- 레전더리 골드 특수 패시브 능력: 블록 연금술 실시간 코인 생성 ---
+                    if (playerInventory.equippedSkin === 'gold') {
+                        playerInventory.coins += 3;
+                        updateEconomicDisplay();
+                        createExplosion(player.x, player.y, '#fbbf24', 20); // 황금 코인 파편 대량 분출
+                    } else {
+                        // 기본 불꽃 파티클 생성
+                        createExplosion(player.x, player.y, '#f97316', 15);
+                    }
+                }
+                activeCombo += b.bounceCount;
+            }
+            comboDisplay.textContent = activeCombo;
+
+            // 6. 목적지 포탈 입장 체크
+            const goalDist = Math.hypot(player.x - goal.x, player.y - goal.y);
+            if (goalDist < player.radius + goal.radius - 8) {
+                triggerStageClear();
+            }
+
+            // 7. 한계선 이탈 실패 체크
+            if (player.y > GAME_HEIGHT + 120 || player.x < -120 || player.x > GAME_WIDTH + 120 || player.y < -180) {
+                triggerGameOver();
+            }
+        }
+
+        // 그래픽 시각화 렌더러
+        function draw() {
+            // 심해 사이버 무드 배경 채우기
+            ctx.fillStyle = '#080d19';
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            // 그리드 맵 라인 생성
+            ctx.strokeStyle = 'rgba(99, 102, 241, 0.04)';
+            ctx.lineWidth = 1;
+            const gridGap = 50;
+            for (let x = 0; x < GAME_WIDTH; x += gridGap) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, GAME_HEIGHT);
+                ctx.stroke();
+            }
+            for (let y = 0; y < GAME_HEIGHT; y += gridGap) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(GAME_WIDTH, y);
+                ctx.stroke();
+            }
+
+            // 1. 전역 연산 파티클 드로잉
+            for (let p of particles) {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 2. 도착 포탈 렌더링
+            goal.pulse += 0.04;
+            const goalPulseRadius = goal.radius + Math.sin(goal.pulse) * 5;
+            
+            let goalGlow = ctx.createRadialGradient(goal.x, goal.y, 4, goal.x, goal.y, goalPulseRadius + 22);
+            goalGlow.addColorStop(0, 'rgba(16, 185, 129, 0.45)');
+            goalGlow.addColorStop(0.6, 'rgba(16, 185, 129, 0.12)');
+            goalGlow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+            ctx.fillStyle = goalGlow;
+            ctx.beginPath();
+            ctx.arc(goal.x, goal.y, goalPulseRadius + 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(goal.x, goal.y, goal.radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#064e3b';
+            ctx.beginPath();
+            ctx.arc(goal.x, goal.y, goal.radius - 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 회전형 소용돌이 테두리선
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([7, 13]);
+            ctx.beginPath();
+            ctx.arc(goal.x, goal.y, goal.radius - 14, goal.pulse * 1.5, goal.pulse * 1.5 + Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]); // 대시라인 제거
+
+            // 3. 로프 고정 블록들 드로잉
+            const isGold = (playerInventory.equippedSkin === 'gold');
+            for (let block of ropeBlocks) {
+                block.pulse += 0.02;
+                const isSelected = (activeRopeBlock && activeRopeBlock.id === block.id);
+                
+                // 특수 가이드 시스템: 3시 및 8시 목표 지점 표시 (호버링 혹은 락온 상태일 때 은은히 노출)
+                if (isSelected) {
+                    ctx.save();
+                    // 점선 아우라 링 (골드 캐릭터 사용 시 아우라 반경 1.8배 반영)
+                    const displayRadius = isGold ? block.hoverRadius * 1.8 : block.hoverRadius;
+                    ctx.strokeStyle = isRopeAttached ? 'rgba(236, 72, 153, 0.5)' : (isGold ? 'rgba(251, 191, 36, 0.5)' : 'rgba(99, 102, 241, 0.4)');
+                    ctx.lineWidth = isGold ? 2.5 : 1.5;
+                    ctx.setLineDash([6, 6]);
+                    ctx.beginPath();
+                    ctx.arc(block.x, block.y, displayRadius + Math.sin(block.pulse * 2.5) * 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // 3시 및 8시 방향 지시 가이드 조준점
+                    const guideLen = 65;
+                    ctx.save();
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([4, 4]);
+
+                    // 3시 가이드라인 (오른쪽 수평)
+                    ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)'; 
+                    ctx.beginPath();
+                    ctx.moveTo(block.x + block.radius, block.y);
+                    ctx.lineTo(block.x + guideLen, block.y);
+                    ctx.stroke();
+                    // 3시 슬롯 미니 링
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(block.x + guideLen, block.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 8시 가이드라인 (좌측 하단 150도 방향)
+                    ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)'; 
+                    const target8X = block.x + Math.cos(EIGHT_OCLOCK_ANGLE) * guideLen;
+                    const target8Y = block.y + Math.sin(EIGHT_OCLOCK_ANGLE) * guideLen;
+                    ctx.beginPath();
+                    ctx.moveTo(block.x + Math.cos(EIGHT_OCLOCK_ANGLE) * block.radius, block.y + Math.sin(EIGHT_OCLOCK_ANGLE) * block.radius);
+                    ctx.lineTo(target8X, target8Y);
+                    ctx.stroke();
+                    // 8시 슬롯 미니 링
+                    ctx.fillStyle = '#10b981';
+                    ctx.beginPath();
+                    ctx.arc(target8X, target8Y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+
+                // 중앙 메인 연결 코어체 그리기
+                ctx.save();
+                ctx.shadowBlur = isSelected ? 18 : 6;
+                ctx.shadowColor = isSelected ? (isRopeAttached ? '#ec4899' : (isGold ? '#fbbf24' : '#818cf8')) : '#475569';
+
+                ctx.fillStyle = isSelected ? '#1e1b4b' : '#1e293b';
+                ctx.strokeStyle = isSelected ? (isRopeAttached ? '#ec4899' : (isGold ? '#fbbf24' : '#818cf8')) : '#475569';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.arc(block.x, block.y, block.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 중심부 메탈릭 코어
+                ctx.fillStyle = isSelected ? (isRopeAttached ? '#f43f5e' : (isGold ? '#d97706' : '#6366f1')) : '#64748b';
+                ctx.beginPath();
+                ctx.arc(block.x, block.y, block.radius - 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 4. 로프 선 그리기
+            if (isRopeAttached && activeRopeBlock) {
+                const dx = player.x - activeRopeBlock.x;
+                const dy = player.y - activeRopeBlock.y;
+                const dist = Math.hypot(dx, dy);
+                const numSegments = Math.max(4, Math.floor(dist / 22));
+
+                ctx.save();
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = (playerInventory.equippedSkin === 'gold') ? '#fbbf24' : '#6366f1';
+                
+                // 줄의 기본 연결선 (희미하게)
+                ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(activeRopeBlock.x, activeRopeBlock.y);
+                ctx.lineTo(player.x, player.y);
+                ctx.stroke();
+
+                // 캐릭터별 특수 줄 모양 그리기
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                for (let i = 1; i < numSegments; i++) {
+                    let t = i / numSegments;
+                    let px = activeRopeBlock.x + dx * t;
+                    let py = activeRopeBlock.y + dy * t;
+                    
+                    let shape = '';
+                    let size = '16px';
+                    
+                    if (playerInventory.equippedSkin === 'pink') shape = '🐟';
+                    else if (playerInventory.equippedSkin === 'emerald') shape = '🍃';
+                    else if (playerInventory.equippedSkin === 'gold') shape = '🍖';
+                    else {
+                        shape = '●';
+                        size = '8px';
+                    }
+
+                    ctx.font = `${size} serif`;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText(shape, px, py);
+                }
+                
+                ctx.restore();
+            }
+
+            // 5. 튕기는 위험/가속 블록(Bounce Blocks) 그리기
+            for (let b of bounceBlocks) {
+                b.pulse += 0.055;
+                const dynamicPulse = Math.sin(b.pulse) * 3.5;
+                
+                const heatFactor = Math.min(b.bounceCount * 45, 210); 
+                const glowColor = `rgba(${251}, ${113 - heatFactor/2.5}, ${133}, 0.28)`;
+                const coreColor = `rgb(${244}, ${63 + heatFactor/1.5}, ${94})`;
+
+                let bGlow = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.radius + dynamicPulse + 12);
+                bGlow.addColorStop(0, glowColor);
+                bGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = bGlow;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius + dynamicPulse + 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = `rgb(${251}, ${113 + heatFactor/3}, ${133})`;
+                ctx.lineWidth = 3;
+                ctx.fillStyle = '#171717';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius + dynamicPulse, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = coreColor;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, (b.radius + dynamicPulse) * 0.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (b.bounceCount > 0) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 12px Orbitron, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(`x${b.bounceCount + 1}`, b.x, b.y);
+                }
+            }
+
+            // 6. 장착 스킨 기반 잔상 및 드로잉 처리
+            const currentSkinStyle = skinColors[playerInventory.equippedSkin] || skinColors.default;
+
+            // 플레이어 잔상 그리기
+            for (let i = 0; i < player.trail.length; i++) {
+                const pt = player.trail[i];
+                const ratio = i / player.trail.length;
+                ctx.fillStyle = currentSkinStyle.trail.replace('0.28', (ratio * 0.28).toString());
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, player.radius * ratio, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 7. 플레이어(캐릭터) 드로잉 - 동물 캐릭터(고양이, 곰, 돼지) 및 기본 클래식 구체 렌더링
+            const skin = playerInventory.equippedSkin;
+
+            // 머리 위 귀(Ears)를 몸통보다 먼저 뒤쪽에 그리기
+            if (skin === 'pink') {
+                // 고양이 뾰족귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                // 왼쪽 귀
+                ctx.beginPath();
+                ctx.moveTo(player.x - 16, player.y - 8);
+                ctx.lineTo(player.x - 15, player.y - 22);
+                ctx.lineTo(player.x - 4, player.y - 14);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fecdd3'; // 핑크 안쪽 귓속
+                ctx.beginPath();
+                ctx.moveTo(player.x - 13, player.y - 10);
+                ctx.lineTo(player.x - 13, player.y - 19);
+                ctx.lineTo(player.x - 6, player.y - 14);
+                ctx.closePath();
+                ctx.fill();
+
+                // 오른쪽 귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                ctx.beginPath();
+                ctx.moveTo(player.x + 16, player.y - 8);
+                ctx.lineTo(player.x + 15, player.y - 22);
+                ctx.lineTo(player.x + 4, player.y - 14);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fecdd3';
+                ctx.beginPath();
+                ctx.moveTo(player.x + 13, player.y - 10);
+                ctx.lineTo(player.x + 13, player.y - 19);
+                ctx.lineTo(player.x + 6, player.y - 14);
+                ctx.closePath();
+                ctx.fill();
+
+            } else if (skin === 'emerald') {
+                // 곰돌이 둥근귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                // 왼쪽 둥근 귀
+                ctx.beginPath();
+                ctx.arc(player.x - 13, player.y - 13, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#a7f3d0'; // 에메랄드 안쪽 귀
+                ctx.beginPath();
+                ctx.arc(player.x - 13, player.y - 13, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 오른쪽 둥근 귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                ctx.beginPath();
+                ctx.arc(player.x + 13, player.y - 13, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#a7f3d0';
+                ctx.beginPath();
+                ctx.arc(player.x + 13, player.y - 13, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+            } else if (skin === 'gold') {
+                // 돼지 타원 귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                // 왼쪽 돼지 귀
+                ctx.beginPath();
+                ctx.ellipse(player.x - 12, player.y - 13, 7, 5, -Math.PI / 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef08a'; // 연노랑 안쪽 귀
+                ctx.beginPath();
+                ctx.ellipse(player.x - 12, player.y - 13, 4, 3, -Math.PI / 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 오른쪽 돼지 귀
+                ctx.fillStyle = currentSkinStyle.shadow;
+                ctx.beginPath();
+                ctx.ellipse(player.x + 12, player.y - 13, 7, 5, Math.PI / 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.ellipse(player.x + 12, player.y - 13, 4, 3, Math.PI / 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 메인 몸통 둥근 형태 그리기
+            ctx.save();
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = currentSkinStyle.shadow;
+            
+            let playerGrad = ctx.createRadialGradient(
+                player.x - player.radius/3, 
+                player.y - player.radius/3, 
+                2, 
+                player.x, 
+                player.y, 
+                player.radius
+            );
+            playerGrad.addColorStop(0, currentSkinStyle.coreLight);
+            playerGrad.addColorStop(0.4, currentSkinStyle.coreMain);
+            playerGrad.addColorStop(1, currentSkinStyle.shadow);
+            
+            ctx.fillStyle = playerGrad;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 날아가는 속도에 맞추어 이목구비 정밀 시선 처리 (Look Direction)
+            const speed = Math.hypot(player.vx, player.vy);
+            let lookX = 0;
+            let lookY = 0;
+            if (speed > 0.4) {
+                lookX = (player.vx / speed) * 5.5;
+                lookY = (player.vy / speed) * 5.5;
+            }
+            
+            // 전면부 얼굴 장식(Face details) 얹기
+            if (skin === 'pink') {
+                // [핑크 고양이 🐱]
+                // 둥글고 귀여운 눈 흰자
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(player.x - 5 + lookX, player.y - 2 + lookY, 4.5, 0, Math.PI * 2);
+                ctx.arc(player.x + 5 + lookX, player.y - 2 + lookY, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 캣 고유 세로 눈동자 (빛나는 핑크 슬릿)
+                ctx.strokeStyle = '#db2777';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(player.x - 5 + lookX, player.y - 5 + lookY);
+                ctx.lineTo(player.x - 5 + lookX, player.y + 1 + lookY);
+                ctx.moveTo(player.x + 5 + lookX, player.y - 5 + lookY);
+                ctx.lineTo(player.x + 5 + lookX, player.y + 1 + lookY);
+                ctx.stroke();
+
+                // 작고 귀여운 코무늬 (역삼각형 콧구멍)
+                ctx.fillStyle = '#db2777';
+                ctx.beginPath();
+                ctx.moveTo(player.x + lookX, player.y + 2 + lookY);
+                ctx.lineTo(player.x - 1.5 + lookX, player.y + lookY);
+                ctx.lineTo(player.x + 1.5 + lookX, player.y + lookY);
+                ctx.closePath();
+                ctx.fill();
+
+                // 미세하게 흔들리는 볼 수염 (양쪽 2가닥씩)
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+                ctx.lineWidth = 1;
+                // 왼쪽 수염
+                ctx.beginPath();
+                ctx.moveTo(player.x - 8 + lookX, player.y + 1 + lookY);
+                ctx.lineTo(player.x - 18 + lookX, player.y - 1 + lookY);
+                ctx.moveTo(player.x - 8 + lookX, player.y + 3 + lookY);
+                ctx.lineTo(player.x - 19 + lookX, player.y + 4 + lookY);
+                // 오른쪽 수염
+                ctx.moveTo(player.x + 8 + lookX, player.y + 1 + lookY);
+                ctx.lineTo(player.x + 18 + lookX, player.y - 1 + lookY);
+                ctx.moveTo(player.x + 8 + lookX, player.y + 3 + lookY);
+                ctx.lineTo(player.x + 19 + lookX, player.y + 4 + lookY);
+                ctx.stroke();
+
+            } else if (skin === 'emerald') {
+                // [에메랄드 곰 🐻]
+                // 똘망똘망한 눈
+                ctx.fillStyle = '#111827';
+                ctx.beginPath();
+                ctx.arc(player.x - 5 + lookX, player.y - 2 + lookY, 3, 0, Math.PI * 2);
+                ctx.arc(player.x + 5 + lookX, player.y - 2 + lookY, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 초롱초롱한 안광 하이라이트
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(player.x - 6 + lookX, player.y - 3 + lookY, 1, 0, Math.PI * 2);
+                ctx.arc(player.x + 4 + lookX, player.y - 3 + lookY, 1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 폭신한 타원형 주둥이 패치
+                ctx.fillStyle = '#a7f3d0';
+                ctx.beginPath();
+                ctx.ellipse(player.x + lookX, player.y + 4 + lookY, 6, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 주둥이 안의 코
+                ctx.fillStyle = '#065f46';
+                ctx.beginPath();
+                ctx.arc(player.x + lookX, player.y + 3 + lookY, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+            } else if (skin === 'gold') {
+                // [황금 돼지 🐷]
+                // 복스러운 돼지 눈망울
+                ctx.fillStyle = '#111827';
+                ctx.beginPath();
+                ctx.arc(player.x - 6 + lookX, player.y - 2 + lookY, 2.5, 0, Math.PI * 2);
+                ctx.arc(player.x + 6 + lookX, player.y - 2 + lookY, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(player.x - 7 + lookX, player.y - 3 + lookY, 0.8, 0, Math.PI * 2);
+                ctx.arc(player.x + 5 + lookX, player.y - 3 + lookY, 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 푹신한 핑크색 코 (snout)
+                ctx.fillStyle = '#fda4af'; 
+                ctx.strokeStyle = '#f43f5e';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(player.x + lookX, player.y + 3 + lookY, 7, 5.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 콧구멍 2개
+                ctx.fillStyle = '#e11d48';
+                ctx.beginPath();
+                ctx.arc(player.x - 2.2 + lookX, player.y + 3 + lookY, 1.2, 0, Math.PI * 2);
+                ctx.arc(player.x + 2.2 + lookX, player.y + 3 + lookY, 1.2, 0, Math.PI * 2);
+                ctx.fill();
+
+            } else {
+                // [기본 블루 구체 🔵]
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(player.x + lookX, player.y + lookY, 8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 클래식 안광 색상분기
+                ctx.fillStyle = isRopeAttached ? '#ec4899' : (playerInventory.items.shield > 0 ? '#10b981' : currentSkinStyle.coreMain);
+                ctx.beginPath();
+                ctx.arc(player.x + lookX + (lookX*0.15), player.y + lookY + (lookY*0.15), 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // 애니메이션 루프 트리거
+        function gameLoop() {
+            update();
+            draw();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function() {
+            initEvents();
+            generateMap();
+            resetPlayerAndState();
+            updateEconomicDisplay();
+            draw();
+        };
+    </script>
+</body>
+</html>
